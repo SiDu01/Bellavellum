@@ -1498,6 +1498,19 @@ fieldset.plain:disabled {
   object-fit: cover;
 }
 
+.area-noise {
+  width: 100%;
+  height: calc(100% + var(--tile));
+  background-repeat: repeat;
+  animation: area-drift linear infinite;
+}
+
+@keyframes area-drift {
+  to {
+    transform: translateY(calc(-1 * var(--tile)));
+  }
+}
+
 .area-line {
   fill: none;
   stroke: #ffb35c;

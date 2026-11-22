@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useRef, type CSSProperties, type ReactNode, type RefObject } from 'react'
+import { memo, useEffect, useId, useLayoutEffect, useMemo, useRef, type CSSProperties, type ReactNode, type RefObject } from 'react'
 import {
   assetUrl,
   type Area,
@@ -42,7 +42,7 @@ function Media({ kind, name, ...props }: { kind: Layer['kind']; name: string; cl
   )
 }
 
-function LayerMedia({ layer }: { layer: Layer }) {
+const LayerMedia = memo(function LayerMedia({ layer }: { layer: Layer }) {
   const style: CSSProperties = {
     ...placement(layer),
     opacity: layer.opacity,
@@ -54,7 +54,7 @@ function LayerMedia({ layer }: { layer: Layer }) {
       <Media kind={layer.kind} name={layer.name} />
     </div>
   )
-}
+})
 
 function hexPath(cx: number, cy: number, r: number): string {
   const corners = [0, 1, 2, 3, 4, 5].map((i) => {
@@ -64,7 +64,7 @@ function hexPath(cx: number, cy: number, r: number): string {
   return `M${corners.join('L')}Z`
 }
 
-function GridOverlay({ grid, bounds, zoom }: { grid: Grid; bounds: ViewRect; zoom: number }) {
+const GridOverlay = memo(function GridOverlay({ grid, bounds, zoom }: { grid: Grid; bounds: ViewRect; zoom: number }) {
   const id = `grid${useId().replace(/[^a-zA-Z0-9]/g, '')}`
   const s = grid.size
   const stroke = { fill: 'none', stroke: grid.color, strokeWidth: 1.5 / zoom }
@@ -112,10 +112,10 @@ function GridOverlay({ grid, bounds, zoom }: { grid: Grid; bounds: ViewRect; zoo
       <rect x={bounds.x} y={bounds.y} width={bounds.width} height={bounds.height} fill={`url(#${id})`} />
     </svg>
   )
-}
+})
 
 /** A layer's own grids, in its px: they follow its position, scale, rotation and crop. */
-function LocalGrids({ layer, zoom }: { layer: Layer; zoom: number }) {
+const LocalGrids = memo(function LocalGrids({ layer, zoom }: { layer: Layer; zoom: number }) {
   const grids = layer.grids.filter((g) => g.visible)
   if (grids.length === 0) return null
   return (
@@ -127,11 +127,11 @@ function LocalGrids({ layer, zoom }: { layer: Layer; zoom: number }) {
       ))}
     </div>
   )
-}
+})
 
 const pts = (ps: { x: number; y: number }[]) => ps.map((p) => `${p.x},${p.y}`).join(' ')
 
-/** Dark and bright end of each built-in effect's noise; `cells` is its feature size in grid cells. */
+/** Dark and bright end of each built-in effect's noise; `cells` is its feature size in grid cells, `dur` the seconds it drifts by one feature. */
 const EFFECTS: Record<AreaEffect, { dark: string; bright: string; cells: number; dur: number }> = {
   fire: { dark: '#b31b00', bright: '#ffc400', cells: 1, dur: 3 },
   poison: { dark: '#1f4d00', bright: '#9dff3a', cells: 1.5, dur: 9 },
@@ -148,10 +148,26 @@ function ramp(dark: string, bright: string): string {
 }
 
 /**
+ * One seamless tile of the effect's noise, `periods` noise features wide, as an SVG image. As an image
+ * the browser rasterizes it once; a live feTurbulence filter is recomputed on the CPU on every repaint.
+ */
+function noiseTile(dark: string, bright: string, tile: number, periods: number): string {
+  const f = periods / tile
+  const svg =
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${tile}" height="${tile}">` +
+    `<filter id="n" x="0" y="0" width="100%" height="100%">` +
+    `<feTurbulence type="fractalNoise" baseFrequency="${f} ${2 * f}" numOctaves="3" stitchTiles="stitch"/>` +
+    `<feColorMatrix type="matrix" values="${ramp(dark, bright)}"/></filter>` +
+    `<rect width="100%" height="100%" filter="url(#n)"/></svg>`
+  return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`
+}
+const NOISE_PERIODS = 4
+
+/**
  * A PF2e area or ruler, in scene coordinates. While measuring it shows the line and the distance at
  * its end; placed, it shows its color or effect and a label in the middle. Hidden ones are dashed: only the DM gets them.
  */
-export function AreaView({ scene, layer, area, zoom, placed = false }: { scene: Scene; layer: Layer | null; area: Area; zoom: number; placed?: boolean }) {
+export const AreaView = memo(function AreaView({ scene, layer, area, zoom, placed = false }: { scene: Scene; layer: Layer | null; area: Area; zoom: number; placed?: boolean }) {
   const id = useId().replace(/[^a-zA-Z0-9]/g, '')
   const g = areaGeometry(scene, layer, area)
   const w = 2 / zoom
@@ -166,7 +182,7 @@ export function AreaView({ scene, layer, area, zoom, placed = false }: { scene: 
   const box = { x: Math.min(...xs), y: Math.min(...ys), width: Math.max(...xs) - Math.min(...xs), height: Math.max(...ys) - Math.min(...ys) }
   const center = shaped ? { x: xs.reduce((a, b) => a + b, 0) / all.length, y: ys.reduce((a, b) => a + b, 0) / all.length } : g.to
   const cell = g.cells[0] ? Math.hypot(g.cells[0][1].x - g.cells[0][0].x, g.cells[0][1].y - g.cells[0][0].y) : 1
-  const freq = fx ? 1 / (fx.cells * cell) : 0
+  const tile = fx ? NOISE_PERIODS * fx.cells * cell : 0
   return (
     <>
       <svg className="area">
@@ -178,28 +194,28 @@ export function AreaView({ scene, layer, area, zoom, placed = false }: { scene: 
                   <polygon key={i} points={pts(q)} />
                 ))}
               </clipPath>
-              {fx && (
-                <filter id={`${id}f`} filterUnits="userSpaceOnUse" {...box}>
-                  <feTurbulence type="fractalNoise" baseFrequency={`${freq} ${freq * 2}`} numOctaves={3}>
-                    <animate
-                      attributeName="baseFrequency"
-                      dur={`${fx.dur}s`}
-                      values={`${freq} ${freq * 2};${freq * 1.3} ${freq * 1.6};${freq} ${freq * 2}`}
-                      repeatCount="indefinite"
-                    />
-                  </feTurbulence>
-                  <feColorMatrix type="matrix" values={ramp(fx.dark, area.color ?? fx.bright)} />
-                </filter>
-              )}
             </defs>
             <g className="area-effect" clipPath={`url(#${id}c)`}>
-              {area.asset ? (
-                <foreignObject {...box}>
+              <foreignObject {...box}>
+                {area.asset ? (
                   <Media kind="effects" name={area.asset} className="area-media" />
-                </foreignObject>
-              ) : (
-                <rect {...box} filter={`url(#${id}f)`} />
-              )}
+                ) : (
+                  fx && (
+                    // Drifts by one tile per cycle; a transform animation needs no repaint per frame.
+                    <div
+                      className="area-noise"
+                      style={
+                        {
+                          '--tile': `${tile}px`,
+                          backgroundImage: noiseTile(fx.dark, area.color ?? fx.bright, tile, NOISE_PERIODS),
+                          backgroundSize: tile,
+                          animationDuration: `${fx.dur * NOISE_PERIODS}s`
+                        } as CSSProperties
+                      }
+                    />
+                  )
+                )}
+              </foreignObject>
             </g>
           </>
         )}
@@ -230,7 +246,7 @@ export function AreaView({ scene, layer, area, zoom, placed = false }: { scene: 
       </span>
     </>
   )
-}
+})
 
 /** Pings fade by CSS; the pointer is a dot. Both in scene coordinates, sized in screen px. */
 export function PointerMarks({ pings, pointer, zoom }: { pings: Ping[]; pointer: { x: number; y: number } | null; zoom: number }) {
@@ -255,7 +271,7 @@ function tokenBox(t: Token, cellSize: number): CSSProperties {
   return { left: t.x - w / 2, top: t.y - w / 2, width: w, height: w }
 }
 
-function TokenView({ token, cellSize }: { token: Token; cellSize: number }) {
+const TokenView = memo(function TokenView({ token, cellSize }: { token: Token; cellSize: number }) {
   return (
     <div className="token" data-token-id={token.id} style={tokenBox(token, cellSize)}>
       <Media kind={token.kind} name={token.name} />
@@ -266,7 +282,7 @@ function TokenView({ token, cellSize }: { token: Token; cellSize: number }) {
       )}
     </div>
   )
-}
+})
 
 interface FogProps {
   sceneId: string
@@ -278,7 +294,7 @@ interface FogProps {
   canvasRef?: RefObject<HTMLCanvasElement | null>
 }
 
-function FogLayer({ sceneId, fog, version, dm, canvasRef }: FogProps) {
+const FogLayer = memo(function FogLayer({ sceneId, fog, version, dm, canvasRef }: FogProps) {
   const own = useRef<HTMLCanvasElement>(null)
   const ref = canvasRef ?? own
   const { width, height } = maskSize(fog.rect)
@@ -329,9 +345,9 @@ function FogLayer({ sceneId, fog, version, dm, canvasRef }: FogProps) {
       style={{ left: fog.rect.x, top: fog.rect.y, width: fog.rect.width, height: fog.rect.height }}
     />
   )
-}
+})
 
-function RoomOverlay({ room, zoom, active }: { room: Room; zoom: number; active: boolean }) {
+const RoomOverlay = memo(function RoomOverlay({ room, zoom, active }: { room: Room; zoom: number; active: boolean }) {
   const b = roomBounds(room)
   if (!b) return null
   const path = room.squares.map(([x, y, s]) => `M${x} ${y}h${s}v${s}h${-s}Z`).join('')
@@ -352,7 +368,7 @@ function RoomOverlay({ room, zoom, active }: { room: Room; zoom: number; active:
       </span>
     </>
   )
-}
+})
 
 interface Props {
   scene: Scene
@@ -378,7 +394,8 @@ export function SceneView({ scene, camera, selectedId, showViewFrame, dm, rooms,
   const zoom = camera.zoom
   const layers = scene.layers.filter((l) => l.visible)
   const tokens = scene.tokens.filter((t) => t.visible)
-  const bounds = scene.grid.visible ? sceneBounds(layers) : null
+  // Stable while panning, so the memoized grid overlay does not re-render.
+  const bounds = useMemo(() => (scene.grid.visible ? sceneBounds(scene.layers) : null), [scene.grid.visible, scene.layers])
   const selectedLayer = layers.find((l) => l.id === selectedId)
   const selectedToken = tokens.find((t) => t.id === selectedId)
   const view = showViewFrame ? scene.view : null
