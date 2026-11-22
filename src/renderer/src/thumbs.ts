@@ -228,6 +228,34 @@ export async function measure(url: string, name: string): Promise<{ width: numbe
   return { width: w, height: h }
 }
 
+/** Longest side of a display copy: the TV shows about 2 MP, the editor zooms in further. */
+const DISPLAY_SIDE = 4096
+/** GIFs would lose their animation and SVGs scale on their own. */
+const SCALABLE = /\.(png|jpe?g|webp)$/i
+
+/** A smaller WebP of a large raster image for scenes, or null when the image is small enough as it is. */
+export async function makeDisplay(url: string, name: string): Promise<Uint8Array | null> {
+  if (!SCALABLE.test(name)) return null
+  const img = new Image()
+  img.crossOrigin = 'anonymous'
+  img.src = url
+  // `load` gives the size without decoding every pixel, so small images cost little.
+  await new Promise<void>((resolve, reject) => {
+    img.onload = () => resolve()
+    img.onerror = () => reject(new Error('Bild konnte nicht geladen werden'))
+  })
+  const scale = DISPLAY_SIDE / Math.max(img.naturalWidth, img.naturalHeight)
+  if (scale >= 1) return null
+  const canvas = document.createElement('canvas')
+  canvas.width = Math.round(img.naturalWidth * scale)
+  canvas.height = Math.round(img.naturalHeight * scale)
+  const ctx = canvas.getContext('2d')
+  if (!ctx) throw new Error('Canvas nicht verfügbar')
+  ctx.imageSmoothingQuality = 'high'
+  ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
+  return canvasToBytes(canvas, 'image/webp', 0.9)
+}
+
 export async function makeThumb(url: string, name: string): Promise<Uint8Array> {
   const { el, w, h } = isVideo(name) ? await loadVideo(url) : await loadImage(url)
   const scale = Math.min(1, MAX / Math.max(w, h))

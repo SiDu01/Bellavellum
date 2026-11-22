@@ -5,7 +5,7 @@ import type { AppInfo, AssetKind, DisplayInfo, ImportItem, Scene, Size } from '.
 import { ensureDataDir, readInstalledDataDir, resolveDataDir } from './dataDir'
 import { findDisplay, loadPlayerDisplay, savePlayerDisplay } from './displays'
 import { loadGeminiKey, saveGeminiKey, suggestRooms } from './gemini'
-import { importFiles, isAssetKind, isInside, listAssets, makeFolder, moveAsset, removeAsset, saveAsset, saveThumb, scanSources } from './library'
+import { displayFile, importFiles, isAssetKind, isInside, listAssets, makeFolder, moveAsset, removeAsset, saveAsset, saveDisplay, saveThumb, scanSources } from './library'
 import { checkSceneId, deleteScene, listScenes, loadScene, renameAssetRefs, saveFog, saveScene } from './scenes'
 
 type View = 'dm' | 'player'
@@ -127,7 +127,7 @@ function serial<T>(fn: () => Promise<T>): Promise<T> {
 function registerHandlers(dataDir: string): void {
   protocol.handle('bv', async (req) => {
     const parts = new URL(req.url).pathname.split('/').filter(Boolean).map(decodeURIComponent)
-    const file = resolve(dataDir, ...parts)
+    const file = parts[0] === 'display' ? await displayFile(dataDir, parts.slice(1)) : resolve(dataDir, ...parts)
     if (!isInside(dataDir, file)) return new Response('Forbidden', { status: 403 })
     const res = await net.fetch(pathToFileURL(file).toString(), { headers: req.headers })
     const headers = new Headers(res.headers)
@@ -167,6 +167,7 @@ function registerHandlers(dataDir: string): void {
   )
   ipcMain.handle('library:save', (_e, k: unknown, name: string, bytes: Uint8Array) => saveAsset(dataDir, kind(k), name, bytes))
   ipcMain.handle('library:thumb', (_e, k: unknown, name: string, bytes: Uint8Array) => saveThumb(dataDir, kind(k), name, bytes))
+  ipcMain.handle('library:display', (_e, k: unknown, name: string, bytes: Uint8Array) => saveDisplay(dataDir, kind(k), name, bytes))
   ipcMain.handle('library:remove', (_e, k: unknown, name: string) => removeAsset(dataDir, kind(k), name))
 
   ipcMain.handle('scenes:list', () => listScenes(dataDir))

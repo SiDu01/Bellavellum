@@ -1,6 +1,7 @@
 import { memo, useEffect, useId, useLayoutEffect, useMemo, useRef, type CSSProperties, type ReactNode, type RefObject } from 'react'
 import {
   assetUrl,
+  displayUrl,
   type Area,
   type AreaEffect,
   type Crop,
@@ -34,11 +35,10 @@ function placement(l: Layer): CSSProperties {
 const inset = (c: Crop) => `inset(${pct(c.top)} ${pct(c.right)} ${pct(c.bottom)} ${pct(c.left)})`
 
 function Media({ kind, name, ...props }: { kind: Layer['kind']; name: string; className?: string; style?: CSSProperties }) {
-  const url = assetUrl(kind, name)
   return isVideo(name) ? (
-    <video {...props} src={url} autoPlay loop muted playsInline />
+    <video {...props} src={assetUrl(kind, name)} autoPlay loop muted playsInline />
   ) : (
-    <img {...props} src={url} alt="" draggable={false} />
+    <img {...props} src={displayUrl(kind, name)} alt="" draggable={false} />
   )
 }
 

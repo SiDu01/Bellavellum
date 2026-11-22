@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { createReadStream, createWriteStream } from 'node:fs'
 import { access, mkdir, readdir, rename, rm, stat, writeFile } from 'node:fs/promises'
-import { basename, extname, isAbsolute, join, relative, sep } from 'node:path'
+import { basename, extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import type { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import yauzl, { type Entry } from 'yauzl'
@@ -65,6 +65,9 @@ export async function uniqueName(dir: string, name: string): Promise<string> {
 
 const assetDir = (dataDir: string, kind: AssetKind): string => join(dataDir, 'assets', kind)
 const thumbDir = (dataDir: string, kind: AssetKind): string => join(dataDir, 'thumbs', kind)
+const displayDir = (dataDir: string, kind: AssetKind): string => join(dataDir, 'display', kind)
+/** Files generated per asset as `<asset path>.webp`: thumbnails and smaller display copies of large images. */
+const derivedDirs = (dataDir: string, kind: AssetKind): string[] => [thumbDir(dataDir, kind), displayDir(dataDir, kind)]
 const onDisk = (dir: string, path: string): string => join(dir, ...path.split('/'))
 
 /** Files and folders below `dir` as "/"-separated paths. */
@@ -117,9 +120,16 @@ export async function listAssets(dataDir: string): Promise<LibraryList> {
   for (const kind of ASSET_KINDS) {
     const { files, dirs } = await walk(assetDir(dataDir, kind))
     const thumbs = new Set((await walk(thumbDir(dataDir, kind))).files)
+    const displays = new Set((await walk(displayDir(dataDir, kind))).files)
     for (const name of files.filter(isMedia).sort((a, b) => a.localeCompare(b))) {
       const thumb = `${name}.webp`
-      list.assets.push({ kind, name, url: assetUrl(kind, name), thumbUrl: thumbs.has(thumb) ? dataUrl('thumbs', kind, thumb) : null })
+      list.assets.push({
+        kind,
+        name,
+        url: assetUrl(kind, name),
+        thumbUrl: thumbs.has(thumb) ? dataUrl('thumbs', kind, thumb) : null,
+        hasDisplay: displays.has(thumb)
+      })
     }
     for (const path of dirs.sort((a, b) => a.localeCompare(b))) list.folders.push({ kind, path })
   }
@@ -251,10 +261,22 @@ export async function saveAsset(
   return { name, duplicate: false }
 }
 
-export async function saveThumb(dataDir: string, kind: AssetKind, path: string, bytes: Uint8Array): Promise<void> {
-  const file = onDisk(thumbDir(dataDir, kind), `${checkPath(path)}.webp`)
+async function saveDerived(dir: string, path: string, bytes: Uint8Array): Promise<void> {
+  const file = onDisk(dir, `${checkPath(path)}.webp`)
   await mkdir(join(file, '..'), { recursive: true })
   await writeFile(file, bytes)
+}
+
+export const saveThumb = (dataDir: string, kind: AssetKind, path: string, bytes: Uint8Array): Promise<void> =>
+  saveDerived(thumbDir(dataDir, kind), path, bytes)
+
+export const saveDisplay = (dataDir: string, kind: AssetKind, path: string, bytes: Uint8Array): Promise<void> =>
+  saveDerived(displayDir(dataDir, kind), path, bytes)
+
+/** What a display URL serves: the smaller copy if there is one, else the asset itself. `parts`: kind, then the asset path. */
+export async function displayFile(dataDir: string, parts: string[]): Promise<string> {
+  const copy = `${resolve(dataDir, 'display', ...parts)}.webp`
+  return (await exists(copy)) ? copy : resolve(dataDir, 'assets', ...parts)
 }
 
 export async function makeFolder(dataDir: string, kind: AssetKind, path: string): Promise<void> {
@@ -279,10 +301,11 @@ export async function moveAsset(dataDir: string, kind: AssetKind, from: string, 
   if (from.toLowerCase() !== to.toLowerCase() && (await exists(target))) throw new Error(`„${to}“ existiert schon`)
   await mkdir(join(target, '..'), { recursive: true })
   await rename(source, target)
-  const thumbs = thumbDir(dataDir, kind)
   const [thumbFrom, thumbTo] = isFile ? [`${from}.webp`, `${to}.webp`] : [from, to]
-  await mkdir(join(onDisk(thumbs, thumbTo), '..'), { recursive: true })
-  await rename(onDisk(thumbs, thumbFrom), onDisk(thumbs, thumbTo)).catch(ignoreMissing)
+  for (const dir of derivedDirs(dataDir, kind)) {
+    await mkdir(join(onDisk(dir, thumbTo), '..'), { recursive: true })
+    await rename(onDisk(dir, thumbFrom), onDisk(dir, thumbTo)).catch(ignoreMissing)
+  }
 }
 
 /** File or folder. Moves to data/trash instead of the OS trash: removable drives on Windows have no recycle bin. */
@@ -293,5 +316,5 @@ export async function removeAsset(dataDir: string, kind: AssetKind, path: string
   const source = onDisk(assetDir(dataDir, kind), path)
   const isFile = (await stat(source)).isFile()
   await rename(source, join(trash, await uniqueName(trash, baseOf(path))))
-  await rm(onDisk(thumbDir(dataDir, kind), isFile ? `${path}.webp` : path), { recursive: true, force: true })
+  for (const dir of derivedDirs(dataDir, kind)) await rm(onDisk(dir, isFile ? `${path}.webp` : path), { recursive: true, force: true })
 }

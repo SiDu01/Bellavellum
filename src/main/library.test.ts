@@ -6,6 +6,7 @@ import { basename, join } from 'node:path'
 import { crc32 } from 'node:zlib'
 import {
   checkPath,
+  displayFile,
   importFiles,
   isInside,
   isMedia,
@@ -14,6 +15,7 @@ import {
   moveAsset,
   removeAsset,
   saveAsset,
+  saveDisplay,
   saveThumb,
   scanSources
 } from './library.ts'
@@ -228,14 +230,15 @@ test(
   withTemp(async (root) => {
     await saveAsset(root, 'maps', 'A/cave.png', new Uint8Array([1]))
     await saveThumb(root, 'maps', 'A/cave.png', new Uint8Array([9]))
+    await saveDisplay(root, 'maps', 'A/cave.png', new Uint8Array([8]))
     await makeFolder(root, 'maps', 'B')
 
     await moveAsset(root, 'maps', 'A/cave.png', 'A/Höhle.png')
     await moveAsset(root, 'maps', 'A', 'B/A')
     let list = await listAssets(root)
     assert.deepEqual(
-      list.assets.map((a) => [a.name, a.thumbUrl !== null]),
-      [['B/A/Höhle.png', true]]
+      list.assets.map((a) => [a.name, a.thumbUrl !== null, a.hasDisplay]),
+      [['B/A/Höhle.png', true, true]]
     )
     assert.deepEqual(
       list.folders.map((f) => f.path),
@@ -257,5 +260,22 @@ test(
     )
     assert.deepEqual(readdirSync(join(root, 'trash', 'maps')), ['B'])
     assert.ok(!existsSync(join(root, 'thumbs', 'maps', 'B')))
+    assert.ok(!existsSync(join(root, 'display', 'maps', 'B')))
+  })
+)
+
+test(
+  'display URLs serve the smaller copy once there is one, the asset until then',
+  withTemp(async (root) => {
+    await saveAsset(root, 'maps', 'A/cave.png', new Uint8Array([1]))
+    assert.equal(await displayFile(root, ['maps', 'A', 'cave.png']), join(root, 'assets', 'maps', 'A', 'cave.png'))
+    assert.equal((await listAssets(root)).assets[0]?.hasDisplay, false)
+
+    await saveDisplay(root, 'maps', 'A/cave.png', new Uint8Array([2]))
+    assert.equal(await displayFile(root, ['maps', 'A', 'cave.png']), join(root, 'display', 'maps', 'A', 'cave.png.webp'))
+    assert.equal((await listAssets(root)).assets[0]?.hasDisplay, true)
+
+    await removeAsset(root, 'maps', 'A/cave.png')
+    assert.ok(!existsSync(join(root, 'display', 'maps', 'A', 'cave.png.webp')))
   })
 )

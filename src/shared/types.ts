@@ -28,6 +28,8 @@ export interface Asset {
   url: string
   /** null until the renderer has generated one. */
   thumbUrl: string | null
+  /** A smaller copy for display exists; only large images get one. */
+  hasDisplay: boolean
 }
 
 export interface LibraryList {
@@ -73,6 +75,8 @@ export interface ImportResult {
 /** A file in the data folder, served by main's bv:// protocol. */
 export const dataUrl = (...parts: string[]): string => `bv://data/${parts.map(encodeURIComponent).join('/')}`
 export const assetUrl = (kind: AssetKind, name: string): string => dataUrl('assets', kind, name)
+/** The asset for showing it: its smaller display copy once there is one, the asset itself until then. */
+export const displayUrl = (kind: AssetKind, name: string): string => dataUrl('display', kind, name)
 
 export const BLEND_MODES = ['normal', 'screen', 'multiply', 'overlay', 'lighten', 'darken'] as const
 export type BlendMode = (typeof BLEND_MODES)[number]

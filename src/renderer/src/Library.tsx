@@ -6,7 +6,7 @@ import { useConfirm, usePrompt } from './Dialog'
 import { ImportDialog } from './ImportDialog'
 import { nameProblem, splitExt } from './names'
 import { PdfImport } from './PdfImport'
-import { makeThumb } from './thumbs'
+import { makeDisplay, makeThumb } from './thumbs'
 
 export const LABELS: Record<AssetKind, string> = { maps: 'Karten', props: 'Props', tokens: 'Tokens', effects: 'Effekte' }
 const ICONS: Record<AssetKind, string> = { maps: 'map', props: 'chair', tokens: 'person', effects: 'auto_awesome' }
@@ -68,6 +68,8 @@ export function Library({ active, info }: { active: boolean; info: AppInfo | nul
   const [dragging, setDragging] = useState(false)
   const [dropTarget, setDropTarget] = useState<string | null>(null)
   const failedThumbs = useRef(new Set<string>())
+  /** Assets already given a display copy, or found small enough, in this session. */
+  const checkedDisplays = useRef(new Set<string>())
   const input = useRef<HTMLInputElement>(null)
   const [confirmDialog, ask] = useConfirm()
   const [promptDialog, prompt] = usePrompt()
@@ -98,6 +100,28 @@ export function Library({ active, info }: { active: boolean; info: AppInfo | nul
       cancelled = true
     }
   }, [list, lib, refresh])
+
+  // Large images get a smaller copy for scenes. After the thumbnails, so only one large image is decoded at a time.
+  useEffect(() => {
+    if (list.assets.some((a) => !a.thumbUrl && !failedThumbs.current.has(a.url))) return
+    const todo = list.assets.filter((a) => !a.hasDisplay && !checkedDisplays.current.has(a.url))
+    let cancelled = false
+    void (async () => {
+      for (const a of todo) {
+        if (cancelled) return
+        checkedDisplays.current.add(a.url)
+        try {
+          const bytes = await makeDisplay(a.url, a.name)
+          if (bytes) await lib.saveDisplay(a.kind, a.name, bytes)
+        } catch {
+          // Scenes keep showing the original.
+        }
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [list, lib])
 
   async function scanPaths(paths: string[]) {
     if (paths.length === 0) return

@@ -24,6 +24,7 @@ proved too slow for large maps.
   assets/
     maps/  props/  tokens/  effects/
   thumbs/                     generated previews, safe to delete
+  display/                    smaller copies (max 4096 px) of large images for scenes, safe to delete
   trash/                      deleted assets (removable drives have no OS recycle bin)
   scenes/
     <scene-id>.json

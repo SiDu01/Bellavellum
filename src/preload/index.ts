@@ -44,6 +44,8 @@ const api = {
       ipcRenderer.invoke('library:save', kind, name, bytes),
     saveThumb: (kind: AssetKind, name: string, bytes: Uint8Array): Promise<void> =>
       ipcRenderer.invoke('library:thumb', kind, name, bytes),
+    saveDisplay: (kind: AssetKind, name: string, bytes: Uint8Array): Promise<void> =>
+      ipcRenderer.invoke('library:display', kind, name, bytes),
     remove: (kind: AssetKind, name: string): Promise<void> => ipcRenderer.invoke('library:remove', kind, name)
   },
   scenes: {
