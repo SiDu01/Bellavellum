@@ -53,7 +53,7 @@ export function Settings() {
             <input type="password" aria-describedby="gemini-key-help" value={key} onChange={(e) => setKey(e.target.value)} />
           </label>
           <p id="gemini-key-help" className="supporting">
-            Von aistudio.google.com. Liegt unverschlüsselt im Datenordner auf dem Stick.
+            Von aistudio.google.com. Liegt unverschlüsselt im Datenordner.
           </p>
         </div>
         <button type="submit" className="primary" disabled={!key.trim()}>

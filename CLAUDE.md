@@ -1,11 +1,12 @@
 # Bellavellum
 
-Portable Electron virtual tabletop for the DM, run from a USB stick. Plan and milestones: `PLAN.md`.
+Electron virtual tabletop for the DM. Installed on the DM's PC with a local data folder (USB stick was too slow); a portable build still exists. Plan and milestones: `PLAN.md`.
 
 ## Commands
 
 - `npm run dev` – start with hot reload
 - `npm run typecheck` / `npm test` / `npm run build`
+- `npm run dist:setup` – installer `dist/Bellavellum-Setup.exe` (needs Inno Setup 6)
 - `npm run dist:win` – portable `dist/Bellavellum.exe`
 - `npm run dist:linux` – AppImage (Linux/WSL only)
 

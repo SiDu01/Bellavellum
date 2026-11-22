@@ -1,7 +1,9 @@
 # Bellavellum – Plan
 
-A portable virtual tabletop for the DM: store maps, prepare scenes, and show them to the players
-on a second monitor/TV during D&D or Pathfinder sessions. Runs straight from a USB stick.
+A virtual tabletop for the DM: store maps, prepare scenes, and show them to the players
+on a second monitor/TV during D&D or Pathfinder sessions. Installed on the DM's PC with the data
+folder on a local disk; a portable build that runs from a USB stick still exists, but the stick
+proved too slow for large maps.
 
 ## Decisions
 
@@ -12,27 +14,25 @@ on a second monitor/TV during D&D or Pathfinder sessions. Runs straight from a U
 | UI | React + Vite (via electron-vite) | Editor UI with lists, panels and properties. |
 | Package manager | npm | |
 | Player display | Second window, fullscreen on the external monitor/TV of the same PC | No network needed. |
-| Storage | Plain files in `data/` next to the app on the stick | Portable, inspectable, backup = copy the folder. |
+| Storage | Plain files in a data folder: chosen in the installer (default `Documents\Bellavellum`), or `data/` next to the portable exe | Inspectable, backup = copy the folder. |
 | Editing | Non-destructive: originals stay untouched, crop/rotate/position stored in the scene | No data loss, re-editable. |
 
-## Layout on the USB stick
+## Data folder layout
 
 ```
-BELLAVELLUM/                  (stick formatted as exFAT: readable on Win/macOS/Linux, no 4 GB limit)
-  Bellavellum.exe             Windows (portable, no install)
-  Bellavellum.AppImage        Linux
-  data/
-    assets/
-      maps/  props/  tokens/  effects/
-    thumbs/                   generated previews, safe to delete
-    trash/                    deleted assets (removable drives have no OS recycle bin)
-    scenes/
-      <scene-id>.json
-      <scene-id>.fog.png
+<data folder>/                installed: chosen in the installer; portable: data/ next to the exe
+  assets/
+    maps/  props/  tokens/  effects/
+  thumbs/                     generated previews, safe to delete
+  trash/                      deleted assets (removable drives have no OS recycle bin)
+  scenes/
+    <scene-id>.json
+    <scene-id>.fog.png
 ```
 
-The app locates `data/` relative to its own executable (on Windows portable builds via
-`PORTABLE_EXECUTABLE_DIR`, because the exe unpacks to a temp folder).
+Installed (`npm run dist:setup`, Inno Setup): the installer writes the chosen folder to
+`data-path.txt` next to the exe. Portable builds locate `data/` relative to their own executable
+(on Windows via `PORTABLE_EXECUTABLE_DIR`, because the exe unpacks to a temp folder).
 
 ## Data model
 
@@ -67,7 +67,7 @@ The app locates `data/` relative to its own executable (on Windows portable buil
 
 ## Milestones
 
-Each milestone ends with something usable and is tested from a real USB stick on Windows.
+Each milestone ends with something usable and is tested on Windows (originally from a real USB stick).
 
 1. **Skeleton** – Electron app starts from the stick, finds `data/`, opens the player window
    fullscreen on the second display. Windows portable build.
@@ -92,10 +92,11 @@ rules integration, cloud sync.
 - **Linux**: AppImage needs the exFAT stick mounted with execute permission, and FUSE 2
   (`libfuse2`) on the target system; without it, start with `--appimage-extract-and-run`.
   Building the AppImage needs Linux/WSL (on Windows, electron-builder fails creating symlinks).
-- **Size**: ~100–150 MB per OS build. Fine for a stick.
-- **USB speed**: large maps and videos load slower from cheap sticks; thumbnails keep the library fast.
+- **Size**: ~100–150 MB per OS build.
+- **USB speed**: large maps and videos load too slowly from sticks, hence the installer with a local
+  data folder. The portable build stays for occasional use.
 
 ## Settled
 
 - Targets: Windows first, then Linux. macOS deferred.
-- Stick is formatted exFAT.
+- Installer with a local data folder is the main way to run it; a stick for the portable build is formatted exFAT.

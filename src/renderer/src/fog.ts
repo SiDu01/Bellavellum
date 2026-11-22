@@ -1,6 +1,6 @@
 import { dataUrl, type ViewRect } from '../../shared/types.ts'
 
-/** Fog does not need map resolution; this keeps masks small on the stick. */
+/** Fog does not need map resolution; this keeps masks small and quick to save and reload. */
 const MAX_MASK_SIDE = 2048
 
 export function maskScale(rect: ViewRect): number {

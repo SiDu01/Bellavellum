@@ -107,7 +107,7 @@ function isRoom(v: unknown): boolean {
   )
 }
 
-/** Scene files live on the stick and may be edited by hand, so check the shape before trusting them. */
+/** Scene files live in the data folder and may be edited by hand, so check the shape before trusting them. */
 export function isScene(v: unknown): v is Scene {
   if (!isObj(v)) return false
   const view = v.view
@@ -165,7 +165,7 @@ export async function listScenes(dataDir: string): Promise<SceneList> {
   return result
 }
 
-/** Write to a temp file first: pulling the stick mid-write must not leave a half-written scene. */
+/** Write to a temp file first: a crash or a pulled stick mid-write must not leave a half-written scene. */
 export async function saveScene(dataDir: string, scene: unknown): Promise<Scene> {
   if (!isScene(scene)) throw new Error('Ungültige Szene')
   await mkdir(sceneDir(dataDir), { recursive: true })

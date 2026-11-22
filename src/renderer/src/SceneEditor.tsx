@@ -97,7 +97,7 @@ export function SceneEditor({ initial, active, isLive, onSaved, onGoLive, onErro
   const stage = useRef<HTMLDivElement>(null)
   const size = useSize(stage)
 
-  // Debounced save: dragging fires many updates, the stick should not see a write for each.
+  // Debounced save: dragging fires many updates, the disk should not see a write for each.
   const saved = useRef(initial)
   const latest = useRef(scene)
   latest.current = scene

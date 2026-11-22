@@ -37,7 +37,7 @@ export function isInside(root: string, path: string): boolean {
 
 /**
  * Asset paths come from the renderer and from ZIPs: "/"-separated segments that are valid file names
- * on Windows too (the stick moves between systems). Windows drops trailing dots and spaces, so those are out.
+ * on Windows too (the data folder may move between systems). Windows drops trailing dots and spaces, so those are out.
  */
 export function checkPath(path: unknown): string {
   const ok =

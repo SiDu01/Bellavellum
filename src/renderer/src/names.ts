@@ -1,4 +1,4 @@
-/** Characters Windows forbids in file names; the stick moves between systems. */
+/** Characters Windows forbids in file names; the data folder may move between systems. */
 const INVALID = /[<>:"/\\|?*\x00-\x1f]/
 
 /** Why `segment` cannot be a file or folder name, or null if it can. Mirrors main's checkPath. */

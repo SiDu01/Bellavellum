@@ -78,7 +78,7 @@ export function Library({ active, info }: { active: boolean; info: AppInfo | nul
     void refresh()
   }, [refresh])
 
-  // Covers fresh imports and files copied onto the stick by hand.
+  // Covers fresh imports and files copied into the data folder by hand.
   useEffect(() => {
     const missing = list.assets.filter((a) => !a.thumbUrl && !failedThumbs.current.has(a.url))
     if (missing.length === 0) return
