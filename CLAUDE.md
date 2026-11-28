@@ -15,3 +15,4 @@ Electron virtual tabletop for the DM. Installed on the DM's PC with a local data
 - Windows removable drives have no recycle bin, so deletes go to `data/trash/`, never `shell.trashItem`.
 - The AppImage cannot be built on Windows (electron-builder symlink EPERM); use WSL/Linux.
 - Fog masks must be fully decoded before replacing the old one, otherwise players briefly see the uncovered map.
+- Animated SVG feTurbulence costs ~50 % of a CPU core per area effect; the drifting pre-rendered noise tile costs ~25 %, static noise 0 %.
