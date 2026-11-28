@@ -3,7 +3,7 @@ import { AREA_EFFECTS, type Area, type AreaEffect, type Asset, type Layer, type 
 import { baseOf, renameRefs } from '../../shared/assetPaths'
 import { AssetPicker } from './AssetPicker'
 import { fitCamera, layerBounds, sceneBounds, screenToWorld, zoomAt, type Camera } from './camera'
-import { Fold, Icon, RowMenu, ValueInput } from './controls'
+import { Fold, Icon, RowMenu, tablistKeys, ValueInput } from './controls'
 import { useConfirm } from './Dialog'
 import { areaGeometry, frameAt, snapIn, snapToken } from './frames'
 import { LayerProps, rotated90, TokenProps } from './LayerProps'
@@ -264,18 +264,47 @@ export function SceneEditor({ initial, active, isLive, onSaved, onGoLive, onErro
   toolsRef.current = tools
   const anyTool = tools.some((t) => t.active)
 
-  // Escape ends framing, else the active tool. Text fields and open dialogs keep their own Escape.
+  /** While Space is held, dragging pans, even with a tool active. */
+  const [spacePan, setSpacePan] = useState(false)
+  const selectedLocked = selectedLayer?.locked ?? false
+
+  // Editor keys. Text fields and open dialogs keep their own keys.
   useEffect(() => {
     if (!active) return
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || document.querySelector('dialog[open]')) return
+      if (e.ctrlKey || e.metaKey || e.altKey || document.querySelector('dialog[open]')) return
       if (e.target instanceof Element && e.target.closest('input, textarea, select')) return
-      if (framing) setFraming(false)
-      else exclusive()
+      const zoomBy = (factor: number) =>
+        setCamera((c) => zoomAt(c, factor, size.width / 2, size.height / 2, size.width, size.height))
+      if (e.key === 'Escape') {
+        if (framing) setFraming(false)
+        else if (anyTool) exclusive()
+        else setSelectedId(null)
+      } else if (e.key === ' ') {
+        // Also keeps a focused button from being clicked by the Space press.
+        if (!e.repeat) setSpacePan(true)
+      } else if (e.key === '+' || e.key === '=') zoomBy(ZOOM_STEP)
+      else if (e.key === '-') zoomBy(1 / ZOOM_STEP)
+      else if (e.key === '0') fit()
+      else if ((e.key === 'Delete' || e.key === 'Backspace') && selectedId && !framing && !selectedLocked) remove(selectedId)
+      else return
+      e.preventDefault()
     }
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (e.key !== ' ') return
+      setSpacePan(false)
+      e.preventDefault()
+    }
+    const onBlur = () => setSpacePan(false)
     window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [active, framing, exclusive])
+    window.addEventListener('keyup', onKeyUp)
+    window.addEventListener('blur', onBlur)
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      window.removeEventListener('keyup', onKeyUp)
+      window.removeEventListener('blur', onBlur)
+    }
+  })
 
   useEffect(() => {
     if (!active) return
@@ -340,7 +369,7 @@ export function SceneEditor({ initial, active, isLive, onSaved, onGoLive, onErro
       drag.current = { mode: 'pointer' }
       return
     }
-    if (e.button === 1 || framing) {
+    if (e.button === 1 || framing || spacePan) {
       drag.current = { mode: 'pan', x: e.clientX, y: e.clientY }
       return
     }
@@ -486,7 +515,7 @@ export function SceneEditor({ initial, active, isLive, onSaved, onGoLive, onErro
       <div className="editor-body">
         <div
           ref={stage}
-          className={anyTool ? 'stage calibrating' : 'stage'}
+          className={spacePan ? 'stage space-pan' : anyTool ? 'stage calibrating' : 'stage'}
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
           onPointerUp={onPointerUp}
@@ -512,7 +541,7 @@ export function SceneEditor({ initial, active, isLive, onSaved, onGoLive, onErro
           {scene.layers.length === 0 && <p className="stage-hint">Leere Szene. „Ebene hinzufügen…“ wählt eine Karte.</p>}
           {!framing && (
             <span className="stage-help">
-              Rechtsklick: Ping · rechts halten und ziehen: Zeiger{!isLive && ' (Spieler sehen es erst, wenn die Szene live ist)'}
+              Rechtsklick: Ping · rechts halten und ziehen: Zeiger · Leertaste halten: verschieben{!isLive && ' (Spieler sehen es erst, wenn die Szene live ist)'}
             </span>
           )}
           {framing && (
@@ -586,9 +615,9 @@ export function SceneEditor({ initial, active, isLive, onSaved, onGoLive, onErro
             </div>
           </Fold>
 
-          <div className="panel-tabs" role="tablist" aria-label="Bereiche">
+          <div className="panel-tabs" role="tablist" aria-label="Bereiche" onKeyDown={tablistKeys}>
             {PANEL_TABS.map(([id, label]) => (
-              <button key={id} role="tab" aria-selected={panelTab === id} onClick={() => switchTab(id)}>
+              <button key={id} role="tab" aria-selected={panelTab === id} tabIndex={panelTab === id ? 0 : -1} onClick={() => switchTab(id)}>
                 {label}
               </button>
             ))}

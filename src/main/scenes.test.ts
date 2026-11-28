@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DEFAULT_GRID, type Layer, type Scene, type Token } from '../shared/types.ts'
-import { deleteScene, isScene, listScenes, loadScene, renameAssetRefs, saveFog, saveScene } from './scenes.ts'
+import { assetRefs, deleteScene, isScene, listScenes, loadScene, renameAssetRefs, saveFog, saveScene } from './scenes.ts'
 
 const layer: Layer = {
   id: 'l1',
@@ -167,5 +167,21 @@ test(
     await renameAssetRefs(root, 'tokens', 'orc.png', 'Monster/orc.png')
     assert.equal((await loadScene(root, 'abc-123')).tokens[0]?.name, 'Monster/orc.png')
     assert.deepEqual(await renameAssetRefs(root, 'props', 'x', 'y'), [])
+  })
+)
+
+test(
+  'assetRefs names the scenes that use a file or folder',
+  withTemp(async (root) => {
+    const fx: Layer = { ...layer, id: 'l2', kind: 'effects', name: 'smoke.webm', areas: [] }
+    const area = { id: 'a1', shape: 'burst' as const, x: 0, y: 0, tx: 1, ty: 1, size: 1, visible: true, asset: 'fx/fire.webm' }
+    await saveScene(root, { ...scene, layers: [{ ...layer, name: 'Dungeons/cave.png' }, { ...fx, areas: [area] }] })
+    await saveScene(root, { ...scene, id: 'other', name: 'Turm', layers: [{ ...layer, name: 'Dungeons2/cave.png' }] })
+
+    assert.deepEqual(await assetRefs(root, 'maps', 'Dungeons'), ['Höhle'])
+    assert.deepEqual(await assetRefs(root, 'maps', 'Dungeons2/cave.png'), ['Turm'])
+    assert.deepEqual(await assetRefs(root, 'effects', 'fx'), ['Höhle'])
+    assert.deepEqual(await assetRefs(root, 'tokens', 'orc.png'), ['Höhle', 'Turm'])
+    assert.deepEqual(await assetRefs(root, 'props', 'orc.png'), [])
   })
 )

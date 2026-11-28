@@ -600,22 +600,35 @@ input[type='range']::-webkit-slider-thumb {
   white-space: nowrap;
 }
 
+.tile .name small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--on-surface-variant);
+  font-size: 12px;
+}
+
+/* Always visible, so the actions work on touch screens too. */
 .tile .actions {
+  display: flex;
+  gap: 4px;
+}
+
+.tile-foot {
+  display: flex;
+  align-items: center;
+  padding-right: 4px;
+}
+
+.tile-foot .name {
+  flex: 1;
+  min-width: 0;
+}
+
+.tile.folder .actions {
   position: absolute;
   top: 8px;
   right: 8px;
-  display: flex;
-  gap: 4px;
-  opacity: 0;
-}
-
-.tile .actions button {
-  background: rgb(23 19 11 / 0.8);
-}
-
-.tile:hover .actions,
-.tile .actions:focus-within {
-  opacity: 1;
 }
 
 .tile[draggable='true'] {
@@ -683,9 +696,48 @@ input[type='range']::-webkit-slider-thumb {
   color: var(--on-surface);
 }
 
-.modal .crumbs {
-  flex: none;
-  margin-top: 8px;
+.modal .library-nav {
+  margin: 8px 0 0;
+}
+
+.search-bar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 40px;
+  padding: 0 4px 0 12px;
+  border-radius: 20px;
+  background: var(--surface-high);
+  color: var(--on-surface-variant);
+}
+
+.search-bar input {
+  width: 160px;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: none;
+  color: var(--on-surface);
+  font: inherit;
+}
+
+.search-bar input:focus-visible {
+  outline: none;
+}
+
+/* The bar has its own clear button. */
+.search-bar input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.search-bar:focus-within {
+  box-shadow: inset 0 0 0 2px var(--primary);
+}
+
+/* Inside its tile, which clips: an outer ring would be cut off. */
+.picker .pick:focus-visible {
+  outline-offset: -2px;
+  border-radius: inherit;
 }
 
 .drop-card {
@@ -1275,6 +1327,14 @@ button.danger {
 
 .stage.calibrating {
   cursor: crosshair;
+}
+
+.stage.space-pan {
+  cursor: grab;
+}
+
+.stage.space-pan:active {
+  cursor: grabbing;
 }
 
 .room-overlay {

@@ -1,4 +1,4 @@
-import { useState, type CSSProperties, type ReactNode } from 'react'
+import { useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
 
 /** Material Symbols ligature, e.g. "delete". Decorative: give the parent button an aria-label. */
 export function Icon({ name }: { name: string }) {
@@ -164,4 +164,19 @@ export function RowMenu({ id, label, items }: { id: string; label: string; items
       </div>
     </>
   )
+}
+
+/**
+ * onKeyDown for a role="tablist": arrow keys, Home and End move to a tab and select it (WAI-ARIA tabs with
+ * automatic activation). Give the selected tab tabIndex 0 and the others -1, so Tab enters the list once.
+ */
+export function tablistKeys(e: KeyboardEvent<HTMLElement>) {
+  const tabs = [...e.currentTarget.querySelectorAll<HTMLElement>('[role="tab"]')]
+  const i = tabs.findIndex((t) => t === document.activeElement)
+  const to = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: tabs.length - 1 }[e.key]
+  if (i < 0 || to === undefined) return
+  e.preventDefault()
+  const tab = tabs[(to + tabs.length) % tabs.length]
+  tab?.focus()
+  tab?.click()
 }

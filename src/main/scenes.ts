@@ -186,7 +186,18 @@ export async function renameAssetRefs(dataDir: string, kind: AssetKind, from: st
   return changed
 }
 
-const fogFile = (dataDir: string, id: unknown): string => join(sceneDir(dataDir), `${checkSceneId(id)}.fog.png`)
+/** Names of the scenes that use the asset or anything in the folder `path`. */
+export async function assetRefs(dataDir: string, kind: AssetKind, path: string): Promise<string[]> {
+  const names: string[] = []
+  for (const { id, name } of (await listScenes(dataDir)).scenes) {
+    // renameRefs returns a new object for every match, even when the name stays the same.
+    const scene = await loadScene(dataDir, id)
+    if (renameRefs(scene, kind, path, path) !== scene) names.push(name)
+  }
+  return names
+}
+
+const fogFile =(dataDir: string, id: unknown): string => join(sceneDir(dataDir), `${checkSceneId(id)}.fog.png`)
 const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]
 
 export async function saveFog(dataDir: string, id: unknown, bytes: Uint8Array): Promise<void> {

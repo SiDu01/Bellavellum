@@ -6,7 +6,7 @@ import { ensureDataDir, readInstalledDataDir, resolveDataDir } from './dataDir'
 import { findDisplay, loadPlayerDisplay, savePlayerDisplay } from './displays'
 import { loadGeminiKey, saveGeminiKey, suggestRooms } from './gemini'
 import { displayFile, importFiles, isAssetKind, isInside, listAssets, makeFolder, moveAsset, removeAsset, saveAsset, saveDisplay, saveThumb, scanSources } from './library'
-import { checkSceneId, deleteScene, listScenes, loadScene, renameAssetRefs, saveFog, saveScene } from './scenes'
+import { assetRefs, checkSceneId, deleteScene, listScenes, loadScene, renameAssetRefs, saveFog, saveScene } from './scenes'
 
 type View = 'dm' | 'player'
 
@@ -169,6 +169,7 @@ function registerHandlers(dataDir: string): void {
   ipcMain.handle('library:thumb', (_e, k: unknown, name: string, bytes: Uint8Array) => saveThumb(dataDir, kind(k), name, bytes))
   ipcMain.handle('library:display', (_e, k: unknown, name: string, bytes: Uint8Array) => saveDisplay(dataDir, kind(k), name, bytes))
   ipcMain.handle('library:remove', (_e, k: unknown, name: string) => removeAsset(dataDir, kind(k), name))
+  ipcMain.handle('library:refs', (_e, k: unknown, path: string) => assetRefs(dataDir, kind(k), path))
 
   ipcMain.handle('scenes:list', () => listScenes(dataDir))
   ipcMain.handle('scenes:load', (_e, id: unknown) => loadScene(dataDir, id))

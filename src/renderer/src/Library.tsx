@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState, type DragEvent } from 'react'
 import { baseOf, joinPath, movedPath, parentOf } from '../../shared/assetPaths'
 import { ASSET_KINDS, type AppInfo, type Asset, type AssetKind, type LibraryList, type ScanResult } from '../../shared/types'
-import { Icon } from './controls'
+import { browse } from './browse'
+import { Icon, tablistKeys } from './controls'
 import { useConfirm, usePrompt } from './Dialog'
 import { ImportDialog } from './ImportDialog'
 import { nameProblem, splitExt } from './names'
@@ -16,12 +17,48 @@ const isPdf = (f: File) => /\.pdf$/i.test(f.name)
 const MOVE_TYPE = 'application/x-bellavellum-path'
 const EMPTY: LibraryList = { assets: [], folders: [] }
 
-/** Subfolders and assets directly in `folder` ('' is the category's top level). */
-export function inFolder(list: LibraryList, kind: AssetKind, folder: string): { folders: string[]; assets: Asset[] } {
-  return {
-    folders: list.folders.filter((f) => f.kind === kind && parentOf(f.path) === folder).map((f) => f.path),
-    assets: list.assets.filter((a) => a.kind === kind && parentOf(a.name) === folder)
-  }
+interface SearchProps {
+  query: string
+  onQuery: (query: string) => void
+  desc: boolean
+  onDesc: (desc: boolean) => void
+}
+
+/** File name filter over the whole category, plus the A–Z / Z–A toggle. */
+export function SearchBar({ query, onQuery, desc, onDesc }: SearchProps) {
+  return (
+    <div className="search-bar">
+      <Icon name="search" />
+      <input
+        type="search"
+        aria-label="Dateien suchen"
+        placeholder="Suchen"
+        value={query}
+        onChange={(e) => onQuery(e.target.value)}
+        onKeyDown={(e) => {
+          // Escape clears the search instead of closing the dialog around it.
+          if (e.key === 'Escape' && query) {
+            e.preventDefault()
+            e.stopPropagation()
+            onQuery('')
+          }
+        }}
+      />
+      {query && (
+        <button className="icon-btn" aria-label="Suche leeren" title="Suche leeren" onClick={() => onQuery('')}>
+          <Icon name="close" />
+        </button>
+      )}
+      <button
+        className="icon-btn"
+        aria-label={desc ? 'Sortiert Z–A, auf A–Z umstellen' : 'Sortiert A–Z, auf Z–A umstellen'}
+        title={desc ? 'Z–A' : 'A–Z'}
+        onClick={() => onDesc(!desc)}
+      >
+        <Icon name={desc ? 'arrow_upward' : 'arrow_downward'} />
+      </button>
+    </div>
+  )
 }
 
 interface CrumbsProps {
@@ -67,6 +104,10 @@ export function Library({ active, info }: { active: boolean; info: AppInfo | nul
   const [scan, setScan] = useState<ScanResult | null>(null)
   const [dragging, setDragging] = useState(false)
   const [dropTarget, setDropTarget] = useState<string | null>(null)
+  const [query, setQuery] = useState('')
+  const [desc, setDesc] = useState(false)
+  /** dragenter/dragleave also fire for every child, so count them to know when the drag left the section. */
+  const dragDepth = useRef(0)
   const failedThumbs = useRef(new Set<string>())
   /** Assets already given a display copy, or found small enough, in this session. */
   const checkedDisplays = useRef(new Set<string>())
@@ -157,6 +198,18 @@ export function Library({ active, info }: { active: boolean; info: AppInfo | nul
     await refresh()
   }
 
+  /** Asks first, naming the scenes that would lose the file. */
+  async function confirmRemove(path: string, title: string, intro?: string) {
+    let used: string[] = []
+    try {
+      used = await lib.refs(kind, path)
+    } catch (err) {
+      report(`Szenen nicht geprüft: ${String(err)}`)
+    }
+    const refs = used.length > 0 ? `Wird verwendet in: ${used.join(', ')}. Dort fehlt es danach.` : undefined
+    ask({ title, text: [intro, refs].filter(Boolean).join(' ') || undefined, action: 'In den Papierkorb', onConfirm: () => void remove(path) })
+  }
+
   async function move(from: string, to: string) {
     if (from === to) return
     try {
@@ -165,6 +218,12 @@ export function Library({ active, info }: { active: boolean; info: AppInfo | nul
       report(`Verschieben fehlgeschlagen: ${String(err)}`)
     }
     await refresh()
+  }
+
+  /** Opening a folder ends the search, otherwise the folder would not show. */
+  const openFolder = (path: string) => {
+    setFolder(path)
+    setQuery('')
   }
 
   const validName = (value: string) => nameProblem(value.trim())
@@ -238,11 +297,12 @@ export function Library({ active, info }: { active: boolean; info: AppInfo | nul
 
   function onDrop(e: DragEvent) {
     e.preventDefault()
+    dragDepth.current = 0
     setDragging(false)
     if (e.dataTransfer.types.includes('Files')) addFiles([...e.dataTransfer.files])
   }
 
-  const shown = inFolder(list, kind, folder)
+  const shown = browse(list, kind, folder, query, desc)
   const pdf = pdfQueue[0]
   const filesIn = (path: string) => list.assets.filter((a) => a.kind === kind && movedPath(a.name, path, '') !== null).length
 
@@ -250,13 +310,18 @@ export function Library({ active, info }: { active: boolean; info: AppInfo | nul
     <section
       className={dragging ? 'library dragging' : 'library'}
       hidden={!active}
-      onDragOver={(e) => {
+      onDragEnter={(e) => {
         if (!e.dataTransfer.types.includes('Files')) return
-        e.preventDefault()
+        dragDepth.current++
         setDragging(true)
       }}
+      onDragOver={(e) => {
+        if (e.dataTransfer.types.includes('Files')) e.preventDefault()
+      }}
       onDragLeave={(e) => {
-        if (e.currentTarget === e.target) setDragging(false)
+        if (!e.dataTransfer.types.includes('Files')) return
+        dragDepth.current = Math.max(0, dragDepth.current - 1)
+        if (dragDepth.current === 0) setDragging(false)
       }}
       onDrop={onDrop}
     >
@@ -269,12 +334,13 @@ export function Library({ active, info }: { active: boolean; info: AppInfo | nul
         )}
       </div>
       <div className="toolbar">
-        <div role="tablist" aria-label="Kategorie">
+        <div role="tablist" aria-label="Kategorie" onKeyDown={tablistKeys}>
           {ASSET_KINDS.map((k) => (
             <button
               key={k}
               role="tab"
               aria-selected={k === kind}
+              tabIndex={k === kind ? 0 : -1}
               onClick={() => {
                 setKind(k)
                 setFolder('')
@@ -302,7 +368,8 @@ export function Library({ active, info }: { active: boolean; info: AppInfo | nul
       </div>
 
       <div className="library-nav">
-        <Crumbs kind={kind} folder={folder} onOpen={setFolder} dropProps={dropProps} />
+        <Crumbs kind={kind} folder={folder} onOpen={openFolder} dropProps={dropProps} />
+        <SearchBar query={query} onQuery={setQuery} desc={desc} onDesc={setDesc} />
         <button className="text" onClick={newFolder}>
           <Icon name="create_new_folder" />
           Neuer Ordner
@@ -331,7 +398,7 @@ export function Library({ active, info }: { active: boolean; info: AppInfo | nul
           const drop = dropProps(path)
           return (
             <li key={path} {...drop} {...dragProps(path)} className={drop.className ? 'tile folder drop-target' : 'tile folder'}>
-              <button className="open" onClick={() => setFolder(path)}>
+              <button className="open" onClick={() => openFolder(path)}>
                 <Icon name="folder" />
                 <span className="name" title={path}>
                   {baseOf(path)}
@@ -346,14 +413,7 @@ export function Library({ active, info }: { active: boolean; info: AppInfo | nul
                   className="icon-btn"
                   aria-label={`${baseOf(path)} in den Papierkorb`}
                   title="In den Papierkorb"
-                  onClick={() =>
-                    ask({
-                      title: `Ordner „${baseOf(path)}“ in den Papierkorb?`,
-                      text: `Mit ${filesIn(path)} Dateien. Szenen, die sie nutzen, zeigen sie danach nicht mehr.`,
-                      action: 'In den Papierkorb',
-                      onConfirm: () => void remove(path)
-                    })
-                  }
+                  onClick={() => void confirmRemove(path, `Ordner „${baseOf(path)}“ in den Papierkorb?`, `Mit ${filesIn(path)} Dateien.`)}
                 >
                   <Icon name="delete" />
                 </button>
@@ -364,30 +424,31 @@ export function Library({ active, info }: { active: boolean; info: AppInfo | nul
         {shown.assets.map((a) => (
           <li key={a.url} className="tile" {...dragProps(a.name)}>
             {a.thumbUrl ? <img src={a.thumbUrl} alt="" draggable={false} /> : <div className="no-thumb" aria-hidden="true" />}
-            <span className="name" title={a.name}>
-              {baseOf(a.name)}
-            </span>
-            <div className="actions">
-              <button className="icon-btn" aria-label={`${baseOf(a.name)} umbenennen`} title="Umbenennen" onClick={() => renameAsset(a)}>
-                <Icon name="edit" />
-              </button>
-              <button
-                className="icon-btn"
-                aria-label={`${baseOf(a.name)} in den Papierkorb`}
-                title="In den Papierkorb"
-                onClick={() =>
-                  ask({ title: `„${baseOf(a.name)}“ in den Papierkorb?`, action: 'In den Papierkorb', onConfirm: () => void remove(a.name) })
-                }
-              >
-                <Icon name="delete" />
-              </button>
+            <div className="tile-foot">
+              <span className="name" title={a.name}>
+                {baseOf(a.name)}
+                {query && parentOf(a.name) && <small>{parentOf(a.name)}</small>}
+              </span>
+              <div className="actions">
+                <button className="icon-btn" aria-label={`${baseOf(a.name)} umbenennen`} title="Umbenennen" onClick={() => renameAsset(a)}>
+                  <Icon name="edit" />
+                </button>
+                <button
+                  className="icon-btn"
+                  aria-label={`${baseOf(a.name)} in den Papierkorb`}
+                  title="In den Papierkorb"
+                  onClick={() => void confirmRemove(a.name, `„${baseOf(a.name)}“ in den Papierkorb?`)}
+                >
+                  <Icon name="delete" />
+                </button>
+              </div>
             </div>
           </li>
         ))}
         <li>
           <button className="drop-card" onClick={() => input.current?.click()}>
             <Icon name="file_upload" />
-            {shown.assets.length + shown.folders.length === 0 ? `Noch keine ${LABELS[kind]}. Dateien, Ordner oder ZIP hierher ziehen` : 'Dateien, Ordner oder ZIP hierher ziehen'}
+            {query && shown.assets.length === 0 ? `Keine ${LABELS[kind]} mit „${query.trim()}“. Dateien, Ordner oder ZIP hierher ziehen` : shown.assets.length + shown.folders.length === 0 ? `Noch keine ${LABELS[kind]}. Dateien, Ordner oder ZIP hierher ziehen` : 'Dateien, Ordner oder ZIP hierher ziehen'}
             <small>PNG, JPG, WebP, SVG, ICO, GIF, WebM, MP4, PDF, ZIP</small>
           </button>
         </li>

@@ -46,7 +46,9 @@ const api = {
       ipcRenderer.invoke('library:thumb', kind, name, bytes),
     saveDisplay: (kind: AssetKind, name: string, bytes: Uint8Array): Promise<void> =>
       ipcRenderer.invoke('library:display', kind, name, bytes),
-    remove: (kind: AssetKind, name: string): Promise<void> => ipcRenderer.invoke('library:remove', kind, name)
+    remove: (kind: AssetKind, name: string): Promise<void> => ipcRenderer.invoke('library:remove', kind, name),
+    /** Names of the scenes that use the asset or folder. */
+    refs: (kind: AssetKind, path: string): Promise<string[]> => ipcRenderer.invoke('library:refs', kind, path)
   },
   scenes: {
     list: (): Promise<SceneList> => ipcRenderer.invoke('scenes:list'),
