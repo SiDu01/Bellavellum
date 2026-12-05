@@ -1,4 +1,4 @@
-import { assetUrl, type Grid, type Layer } from '../../shared/types'
+import { assetUrl, type Grid, type Layer } from '../../shared/types.ts'
 
 const MAX = 320
 

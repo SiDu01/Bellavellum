@@ -2,10 +2,11 @@ import { useRef, useState, type ReactNode, type RefObject } from 'react'
 import type { Fog, ViewRect } from '../../../shared/types'
 import { sceneBounds } from '../camera'
 import { Icon, ModeToggle } from '../controls'
-import { canvasToPng, maskScale, paintLine, paintRect, solidMask, toMask, type FogMode } from '../fog'
+import { maskScale, paintLine, paintRect, solidMask, toMask, type FogMode } from '../fog'
 import { FOG_SHAPES, FogPanel, type FogShape, type FogTool } from '../FogPanel'
 import { normalizeRect } from '../grid'
 import { roomAt } from '../rooms'
+import { canvasToBytes } from '../thumbs'
 import type { Tool, ToolContext } from './tool'
 
 export interface FogControl {
@@ -42,7 +43,7 @@ export function useFogTool(ctx: ToolContext): Tool & FogControl & { toolbar: Rea
     const canvas = readyCanvas()
     if (!canvas) return
     try {
-      await window.bellavellum.scenes.saveFog(scene.id, await canvasToPng(canvas))
+      await window.bellavellum.scenes.saveFog(scene.id, await canvasToBytes(canvas, 'image/png'))
       setScene((s) => (s.fog ? { ...s, fog: { ...s.fog, revision: s.fog.revision + 1 } } : s))
     } catch (err) {
       ctx.onError(`Fog speichern fehlgeschlagen: ${String(err)}`)

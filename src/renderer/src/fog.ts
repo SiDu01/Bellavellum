@@ -1,4 +1,5 @@
 import { dataUrl, type ViewRect } from '../../shared/types.ts'
+import { canvasToBytes } from './thumbs.ts'
 
 /** Fog does not need map resolution; this keeps masks small and quick to save and reload. */
 const MAX_MASK_SIDE = 2048
@@ -59,11 +60,5 @@ export async function solidMask(rect: ViewRect, fogged: boolean): Promise<Uint8A
   const ctx = canvas.getContext('2d')
   if (!ctx) throw new Error('Canvas nicht verfügbar')
   if (fogged) paintRect(ctx, 'hide', { x: 0, y: 0, width, height })
-  return canvasToPng(canvas)
-}
-
-export async function canvasToPng(canvas: HTMLCanvasElement): Promise<Uint8Array> {
-  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'))
-  if (!blob) throw new Error('Fog-Maske konnte nicht erzeugt werden')
-  return new Uint8Array(await blob.arrayBuffer())
+  return canvasToBytes(canvas, 'image/png')
 }
