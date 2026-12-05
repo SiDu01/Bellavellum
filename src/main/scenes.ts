@@ -2,7 +2,7 @@ import { mkdir, readdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { renameRefs } from '../shared/assetPaths.ts'
 import { AREA_EFFECTS, AREA_SHAPES, ASSET_KINDS, BLEND_MODES, DEFAULT_GRID, GRID_TYPES, type AssetKind, type Scene, type SceneList } from '../shared/types.ts'
-import { uniqueName } from './library.ts'
+import { ignoreMissing, uniqueName } from './library.ts'
 
 const ID = /^[a-z0-9-]{1,64}$/
 
@@ -213,9 +213,5 @@ export async function deleteScene(dataDir: string, id: unknown): Promise<void> {
   const trash = join(dataDir, 'trash', 'scenes')
   await mkdir(trash, { recursive: true })
   await rename(file, join(trash, await uniqueName(trash, `${String(id)}.json`)))
-  await rename(fogFile(dataDir, id), join(trash, await uniqueName(trash, `${String(id)}.fog.png`))).catch(
-    (err: NodeJS.ErrnoException) => {
-      if (err.code !== 'ENOENT') throw err
-    }
-  )
+  await rename(fogFile(dataDir, id), join(trash, await uniqueName(trash, `${String(id)}.fog.png`))).catch(ignoreMissing)
 }

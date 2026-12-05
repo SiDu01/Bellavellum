@@ -283,7 +283,7 @@ export async function makeFolder(dataDir: string, kind: AssetKind, path: string)
   await mkdir(onDisk(assetDir(dataDir, kind), checkPath(path)), { recursive: true })
 }
 
-const ignoreMissing = (err: NodeJS.ErrnoException): void => {
+export const ignoreMissing = (err: NodeJS.ErrnoException): void => {
   if (err.code !== 'ENOENT') throw err
 }
 
