@@ -31,7 +31,10 @@ export function splitLayer(l: Layer, xs: number[], ys: number[]): Layer[] {
     for (let i = 0; i < cx.length - 1; i++) {
       const [x0, x1, y0, y1] = [cx[i] ?? 0, cx[i + 1] ?? 1, cy[j] ?? 0, cy[j + 1] ?? 1]
       const holds = (x: number, y: number) =>
-        x >= x0 * l.width && (x < x1 * l.width || i === cx.length - 2) && y >= y0 * l.height && (y < y1 * l.height || j === cy.length - 2)
+        (x >= x0 * l.width || i === 0) &&
+        (x < x1 * l.width || i === cx.length - 2) &&
+        (y >= y0 * l.height || j === 0) &&
+        (y < y1 * l.height || j === cy.length - 2)
       parts.push({
         ...l,
         id: parts.length === 0 ? l.id : crypto.randomUUID(),

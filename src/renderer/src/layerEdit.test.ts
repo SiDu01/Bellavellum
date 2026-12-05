@@ -36,6 +36,16 @@ test('2×2 split of a cropped layer tiles exactly its visible part', () => {
   assert.deepEqual(parts.map((p) => p.areas.length), [0, 0, 0, 1])
 })
 
+test('areas outside the visible part go to the nearest edge part, none is lost', () => {
+  const cropped: Layer = {
+    ...layer,
+    crop: { top: 0.2, right: 0, bottom: 0, left: 0.2 },
+    areas: [{ id: 'a', shape: 'burst', x: 10, y: 5, tx: 10, ty: 5, size: 1, visible: true }]
+  }
+  const parts = splitLayer(cropped, [0.6], [0.6])
+  assert.deepEqual(parts.map((p) => p.areas.length), [1, 0, 0, 0])
+})
+
 test('cuts outside the visible part are ignored', () => {
   assert.equal(splitLayer(layer, [0.75], []).length, 1)
 })
