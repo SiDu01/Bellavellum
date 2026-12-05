@@ -17,7 +17,10 @@ type Drag =
 /** Cells added around each room Gemini suggests; its edges tend to be a cell short. */
 const GROW = 1
 
-/** Gemini results that arrived after their scene's editor closed; added when the scene opens again. */
+type AddRooms = (add: (sc: Scene) => Scene, info: string) => void
+/** The open editor of each scene: a Gemini result reaches it even if the DM switched away and back meanwhile. */
+const openEditors = new Map<string, AddRooms>()
+/** Gemini results that arrived while their scene was not open; added when it opens again. */
 const lateRooms = new Map<string, { add: (sc: Scene) => Scene; info: string }>()
 
 /** Rooms painted on the scene grid, for one-click fog reveal. */
@@ -37,19 +40,21 @@ export function useRoomTool(
   const [hasKey, setHasKey] = useState(false)
   const [suggesting, setSuggesting] = useState(false)
   const [suggestInfo, setSuggestInfo] = useState<string | null>(null)
-  const mounted = useRef(true)
 
-  // The editor is rebuilt per scene, so a suggestion still running when the DM switched lands here.
+  // The editor is rebuilt per scene, so a suggestion may finish in another instance than the one that started it.
   useEffect(() => {
-    mounted.current = true
+    const addRooms: AddRooms = (add, info) => {
+      setScene(add)
+      setSuggestInfo(info)
+    }
+    openEditors.set(scene.id, addRooms)
     const late = lateRooms.get(scene.id)
     if (late) {
       lateRooms.delete(scene.id)
-      setScene(late.add)
-      setSuggestInfo(late.info)
+      addRooms(late.add, late.info)
     }
     return () => {
-      mounted.current = false
+      if (openEditors.get(scene.id) === addRooms) openEditors.delete(scene.id)
     }
   }, [])
 
@@ -78,9 +83,11 @@ export function useRoomTool(
         return { ...sc, rooms: [...sc.rooms, ...added] }
       }
       const info = `${suggested.length} Räume vorgeschlagen. Ränder bitte mit dem Pinsel prüfen.`
-      if (!mounted.current) return void lateRooms.set(scene.id, { add, info })
-      setScene(add)
-      setSuggestInfo(info)
+      const open = openEditors.get(scene.id)
+      const prev = lateRooms.get(scene.id)
+      if (open) open(add, info)
+      // Chained: two suggestions may both arrive while the scene is closed.
+      else lateRooms.set(scene.id, { add: prev ? (sc) => add(prev.add(sc)) : add, info })
     } catch (err) {
       setSuggestInfo(err instanceof Error ? err.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : String(err))
     } finally {
