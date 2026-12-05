@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import type { Room, ViewRect } from '../../../shared/types'
+import type { Room, Scene, ViewRect } from '../../../shared/types'
 import { Icon, ModeToggle } from '../controls'
 import { normalizeRect } from '../grid'
 import { ROOM_SHAPES, RoomPanel, type RoomTool } from '../RoomPanel'
@@ -16,6 +16,9 @@ type Drag =
 
 /** Cells added around each room Gemini suggests; its edges tend to be a cell short. */
 const GROW = 1
+
+/** Gemini results that arrived after their scene's editor closed; added when the scene opens again. */
+const lateRooms = new Map<string, { add: (sc: Scene) => Scene; info: string }>()
 
 /** Rooms painted on the scene grid, for one-click fog reveal. */
 export function useRoomTool(
@@ -34,6 +37,21 @@ export function useRoomTool(
   const [hasKey, setHasKey] = useState(false)
   const [suggesting, setSuggesting] = useState(false)
   const [suggestInfo, setSuggestInfo] = useState<string | null>(null)
+  const mounted = useRef(true)
+
+  // The editor is rebuilt per scene, so a suggestion still running when the DM switched lands here.
+  useEffect(() => {
+    mounted.current = true
+    const late = lateRooms.get(scene.id)
+    if (late) {
+      lateRooms.delete(scene.id)
+      setScene(late.add)
+      setSuggestInfo(late.info)
+    }
+    return () => {
+      mounted.current = false
+    }
+  }, [])
 
   // Re-checked on return: the key may have been saved in the settings meanwhile.
   useEffect(() => {
@@ -48,7 +66,7 @@ export function useRoomTool(
       const grid = scene.grid
       const { image, cols, rows, col0, row0 } = await gridMapPng(scene.layers, grid)
       const suggested = await window.bellavellum.gemini.rooms(image, cols, rows)
-      setScene((sc) => {
+      const add = (sc: Scene): Scene => {
         const added = suggested.map((r, i): Room => {
           const n = sc.rooms.length + i
           // Every rectangle grows by GROW cells on each side: rooms reveal fog, and too much beats too little.
@@ -58,8 +76,11 @@ export function useRoomTool(
           return addSquares({ id: crypto.randomUUID(), name: r.name, color: ROOM_COLORS[n % ROOM_COLORS.length], squares: [] }, squares)
         })
         return { ...sc, rooms: [...sc.rooms, ...added] }
-      })
-      setSuggestInfo(`${suggested.length} Räume vorgeschlagen. Ränder bitte mit dem Pinsel prüfen.`)
+      }
+      const info = `${suggested.length} Räume vorgeschlagen. Ränder bitte mit dem Pinsel prüfen.`
+      if (!mounted.current) return void lateRooms.set(scene.id, { add, info })
+      setScene(add)
+      setSuggestInfo(info)
     } catch (err) {
       setSuggestInfo(err instanceof Error ? err.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : String(err))
     } finally {
