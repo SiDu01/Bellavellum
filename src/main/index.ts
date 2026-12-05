@@ -124,11 +124,14 @@ function serial<T>(fn: () => Promise<T>): Promise<T> {
   return next
 }
 
+const SERVED = ['assets', 'thumbs', 'display', 'scenes']
+
 function registerHandlers(dataDir: string): void {
   protocol.handle('bv', async (req) => {
     const parts = new URL(req.url).pathname.split('/').filter(Boolean).map(decodeURIComponent)
     const file = parts[0] === 'display' ? await displayFile(dataDir, parts.slice(1)) : resolve(dataDir, ...parts)
-    if (!isInside(dataDir, file)) return new Response('Forbidden', { status: 403 })
+    // Checked on the resolved path, so "assets/..%2F" cannot reach the Gemini key, settings or the trash.
+    if (!SERVED.some((dir) => isInside(join(dataDir, dir), file))) return new Response('Forbidden', { status: 403 })
     const res = await net.fetch(pathToFileURL(file).toString(), { headers: req.headers })
     const headers = new Headers(res.headers)
     headers.set('Access-Control-Allow-Origin', '*')
