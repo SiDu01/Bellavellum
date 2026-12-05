@@ -295,10 +295,12 @@ export async function moveAsset(dataDir: string, kind: AssetKind, from: string, 
   const dir = assetDir(dataDir, kind)
   const source = onDisk(dir, from)
   const target = onDisk(dir, to)
-  const isFile = (await stat(source)).isFile()
+  const info = await stat(source)
+  const isFile = info.isFile()
   if (isFile && !isMedia(to)) throw new Error(`Format nicht unterstützt: ${to}`)
-  // A case-only rename finds itself on Windows' case-insensitive file systems.
-  if (from.toLowerCase() !== to.toLowerCase() && (await exists(target))) throw new Error(`„${to}“ existiert schon`)
+  // A case-only rename finds the source itself on Windows; on Linux the other spelling may be another file.
+  const taken = await stat(target).catch(() => null)
+  if (taken && taken.ino !== info.ino) throw new Error(`„${to}“ existiert schon`)
   await mkdir(join(target, '..'), { recursive: true })
   await rename(source, target)
   const [thumbFrom, thumbTo] = isFile ? [`${from}.webp`, `${to}.webp`] : [from, to]

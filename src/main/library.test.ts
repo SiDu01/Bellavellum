@@ -265,6 +265,18 @@ test(
 )
 
 test(
+  'a case-only rename never overwrites another spelling on case-sensitive file systems',
+  withTemp(async (root) => {
+    await saveAsset(root, 'maps', 'map.png', new Uint8Array([1]))
+    // Case-insensitive (Windows, macOS): both spellings are one file, covered by the test above.
+    if (existsSync(join(root, 'assets', 'maps', 'MAP.png'))) return
+    await saveAsset(root, 'maps', 'Map.png', new Uint8Array([2]))
+    await assert.rejects(moveAsset(root, 'maps', 'map.png', 'Map.png'))
+    assert.deepEqual((await listAssets(root)).assets.map((a) => a.name), ['Map.png', 'map.png'])
+  })
+)
+
+test(
   'display URLs serve the smaller copy once there is one, the asset until then',
   withTemp(async (root) => {
     await saveAsset(root, 'maps', 'A/cave.png', new Uint8Array([1]))
