@@ -246,14 +246,19 @@ export async function makeDisplay(url: string, name: string): Promise<Uint8Array
   })
   const scale = DISPLAY_SIDE / Math.max(img.naturalWidth, img.naturalHeight)
   if (scale >= 1) return null
-  const canvas = document.createElement('canvas')
-  canvas.width = Math.round(img.naturalWidth * scale)
-  canvas.height = Math.round(img.naturalHeight * scale)
-  const ctx = canvas.getContext('2d')
-  if (!ctx) throw new Error('Canvas nicht verfügbar')
-  ctx.imageSmoothingQuality = 'high'
-  ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
-  return canvasToBytes(canvas, 'image/webp', 0.9)
+  // A worker per copy: its decoded map is freed when it ends.
+  const worker = new Worker(new URL('./displayWorker.ts', import.meta.url), { type: 'module' })
+  try {
+    const result = await new Promise<{ bytes?: Uint8Array; error?: string }>((resolve, reject) => {
+      worker.onmessage = (e) => resolve(e.data)
+      worker.onerror = (e) => reject(new Error(e.message))
+      worker.postMessage({ url, width: Math.round(img.naturalWidth * scale), height: Math.round(img.naturalHeight * scale) })
+    })
+    if (!result.bytes) throw new Error(result.error)
+    return result.bytes
+  } finally {
+    worker.terminate()
+  }
 }
 
 export async function makeThumb(url: string, name: string): Promise<Uint8Array> {
